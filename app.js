@@ -1,7 +1,7 @@
 ﻿(()=>{
 'use strict'
 const E=window.WallEngine,$=id=>document.getElementById(id),all=q=>document.querySelectorAll(q)
-const s={text:'2026',mode:'grid-mask',layout:'auto',ratio:'9:16',res:'2K',format:'JPG',grain:24,textOpacity:100,textSize:76,density:2,gap:0,quality:94,start:E.PRESETS[0][1],end:E.PRESETS[0][2],seed:14,photosVersion:0}
+const s={text:'2026',mode:'grid-mask',layout:'auto',ratio:'9:16',res:'4K',format:'PNG',grain:24,textOpacity:100,textSize:76,density:2,gap:0,quality:94,start:E.PRESETS[0][1],end:E.PRESETS[0][2],seed:14,photosVersion:0}
 const db=window.WallStorage
 Object.assign(s,db.loadSettings())
 $('text').value=s.text
@@ -111,7 +111,16 @@ async function discard(items,next,id){
  items.forEach(revokePhoto);photos=next;busy=false;tray()
 }
 $('clear').onclick=()=>discard(photos,[])
-$('restore').onclick=()=>discard(photos,[...demos])
+async function ensureDemoThumbs(){
+ if(demos.every(p=>p.thumbUrl))return
+ await Promise.all(demos.filter(p=>!p.thumbUrl).map(async p=>{p.thumbUrl=await thumbnail(p.image)}))
+}
+$('restore').onclick=async()=>{
+ if(busy)return notify('正在处理，请稍候')
+ busy=true
+ try{await ensureDemoThumbs()}catch(error){notify(error.message);return}finally{busy=false}
+ return discard(photos,[...demos])
+}
 async function decode(file){
  if(window.createImageBitmap)return createImageBitmap(file)
  const img=new Image();img.src=URL.createObjectURL(file)
@@ -182,6 +191,7 @@ async function restore(){
   if(items.length)notify(`已恢复 ${items.length} 张照片`)
  }catch(error){notify(`本地照片恢复失败：${error.message}`)}
  if(items.length)photos=items
+ if(!items.length)await ensureDemoThumbs()
  busy=false;tray()
 }
 all('.import').forEach(b=>b.onclick=()=>$('files').click())
@@ -235,5 +245,5 @@ function applyTheme(theme){
 }
 $('theme').onclick=()=>applyTheme(s.theme==='dark'?'light':'dark')
 applyTheme(initialTheme)
-Promise.all(demos.map(async p=>{p.thumbUrl=await thumbnail(p.image)})).then(restore).catch(error=>{busy=false;notify(error.message)})
+restore().catch(error=>{busy=false;notify(error.message)})
 })()

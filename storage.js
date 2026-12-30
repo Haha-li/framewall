@@ -21,8 +21,8 @@ function open(){
  connection=new Promise((resolve,reject)=>{
   const req=indexedDB.open('framewall-db',1)
   req.onupgradeneeded=()=>req.result.createObjectStore(store,{keyPath:'id'})
-  req.onerror=()=>reject(req.error)
-  req.onblocked=()=>reject(Error('数据库被其他标签页占用'))
+  req.onerror=()=>{connection=null;reject(req.error)}
+  req.onblocked=()=>{connection=null;reject(Error('数据库被其他标签页占用'))}
   req.onsuccess=()=>{
    const db=req.result
    db.onversionchange=()=>{db.close();connection=null}
@@ -38,10 +38,23 @@ async function run(method,arg){
   return await new Promise((resolve,reject)=>{
    const tx=db.transaction(store,method==='getAll'?'readonly':'readwrite')
    const table=tx.objectStore(store),req=arg===undefined?table[method]():table[method](arg)
+   req.onerror=()=>reject(req.error)
    tx.oncomplete=()=>resolve(req.result)
    tx.onabort=()=>reject(tx.error||Error('本地保存已中止'))
   })
  }catch(error){console.warn('照片存储失败',error);throw error}
 }
-window.WallStorage={loadSettings,saveSettings,loadPhotos:async()=> (await run('getAll')).sort((a,b)=>a.createdAt-b.createdAt),putPhoto:p=>run('put',p),deletePhoto:id=>run('delete',id),clearPhotos:()=>run('clear')}
+async function putPhoto({id,blob,width,height,createdAt}){
+ const data=await blob.arrayBuffer()
+ return run('put',{id,data,type:blob.type||'image/jpeg',width,height,createdAt})
+}
+async function loadPhotos(){
+ const records=await run('getAll')
+ return records.sort((a,b)=>a.createdAt-b.createdAt).map(({data,type,...record})=>{
+  if(record.blob)return record
+  if(!(data instanceof ArrayBuffer))throw Error('照片数据不完整')
+  return {...record,blob:new Blob([data],{type:type||'image/jpeg'})}
+ })
+}
+window.WallStorage={loadSettings,saveSettings,loadPhotos,putPhoto,deletePhoto:id=>run('delete',id),clearPhotos:()=>run('clear')}
 })()
