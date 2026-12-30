@@ -101,6 +101,7 @@ function demo(i,rng){
 }
 function createDemoPhotos(count=24){const rng=mulberry32(312);return Array.from({length:count},(_,i)=>demo(i,rng))}
 function cover(ctx,img,{x,y,w,h,gap}){
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high'
  const a=w-gap,b=h-gap
  if(a<=0||b<=0)return
  const scale=Math.max(a/img.width,b/img.height),sw=a/scale,sh=b/scale
@@ -119,32 +120,55 @@ function lettering(ctx,path,s){
  p.globalCompositeOperation='soft-light';p.globalAlpha=s.grain/80;p.clip(path);p.fillStyle=p.createPattern(grain(),'repeat');p.fillRect(0,0,width,height)
  ctx.save();ctx.globalAlpha=s.textOpacity/100
  if(s.mode==='masonry-overlay'){ctx.shadowColor='#0008';ctx.shadowBlur=width*.015}
- ctx.drawImage(layer,0,0);ctx.restore()
+ ctx.drawImage(layer,0,0);ctx.restore();layer.width=0
+}
+const baseCache=new WeakMap()
+function paintPhotos(base,photos,{s,grid,overlay}){
+ const {width,height}=base,ctx=base.getContext('2d'),rng=mulberry32(s.seed)
+ const gap=Math.round(s.gap*Math.min(width,height)/720)
+ ctx.fillStyle=s.theme==='dark'?'#111114':'#ffffff';ctx.fillRect(0,0,width,height)
+ if(overlay){
+  if(!photos.length)return 0
+  const rowCount=Math.round((5+s.density*2)*height/Math.min(width,height))
+  const boxes=computeJustifiedRows(shuffle([...photos],rng),{width,height,rowCount}).flat()
+  boxes.forEach(box=>cover(ctx,box.photo,{...box,gap}))
+  return boxes.length
+ }
+ const {mask,cols,rows}=grid,slots=mask.flat().filter(v=>!v).length
+ if(!photos.length)return slots
+ const ids=assignTileIndices(mask,photos.length,rng)
+ const X=x=>Math.round(x*width/cols),Y=y=>Math.round(y*height/rows)
+ ids.forEach((row,r)=>row.forEach((id,c)=>{
+  if(id===null)return
+  const x=X(c),y=Y(r)
+  cover(ctx,photos[id],{x,y,w:X(c+1)-x,h:Y(r+1)-y,gap})
+ }))
+ return slots
+}
+function photoLayer(canvas,photos,options){
+ const {s,overlay}=options,{width,height}=canvas
+ if(s.noCache)return paintPhotos(canvas,photos,options)
+ const key=[width,height,s.mode,s.ratio,s.density,s.gap,s.seed,s.theme,s.photosVersion,overlay?'':`${s.text}|${s.layout}`].join('|')
+ let entry=baseCache.get(canvas)
+ if(entry?.key!==key){
+  const base=surface(width,height),slots=paintPhotos(base,photos,options)
+  entry={key,base,slots};baseCache.set(canvas,entry)
+ }
+ canvas.getContext('2d').drawImage(entry.base,0,0)
+ return entry.slots
 }
 function renderCollage(canvas,photos,s){
- const {width,height}=canvas,ctx=canvas.getContext('2d'),grid=buildGridMask(s.text,s)
- const {mask,cols,rows,tw,th,left,top}=grid,rng=mulberry32(s.seed),path=new Path2D()
- const overlay=s.mode==='masonry-overlay',gap=Math.round(s.gap*Math.min(width,height)/720)
- ctx.fillStyle=s.theme==='dark'?'#111114':'#ffffff';ctx.fillRect(0,0,width,height)
- let slots=overlay?0:mask.flat().filter(ink=>!ink).length
+ const {width,height}=canvas,grid=buildGridMask(s.text,s),overlay=s.mode==='masonry-overlay'
+ const slots=photoLayer(canvas,photos,{s,grid,overlay})
  if(!photos.length)return {slots,unique:0}
- const ids=assignTileIndices(mask,photos.length,rng)
- if(overlay){
- const rowCount=Math.round((5+s.density*2)*height/Math.min(width,height))
- const bands=computeJustifiedRows(shuffle([...photos],rng),{width,height,rowCount})
- const boxes=bands.flat()
- slots=boxes.length
- boxes.forEach(box=>cover(ctx,box.photo,{...box,gap}))
- }
+ const {mask,cols,rows,tw,th,left,top}=grid,path=new Path2D()
  const unit=Math.min(width/tw,height/th)*s.textSize/100
  const X=x=>Math.round(overlay?width/2+(x-left-tw/2)*unit:x*width/cols)
  const Y=y=>Math.round(overlay?height/2+(y-top-th/2)*unit:y*height/rows)
  mask.forEach((row,r)=>row.forEach((ink,c)=>{
- const x=X(c),y=Y(r),w=X(c+1)-x,h=Y(r+1)-y
- if(ink)path.rect(x,y,w,h)
- if(!overlay&&!ink)cover(ctx,photos[ids[r][c]],{x,y,w,h,gap})
+  if(ink)path.rect(X(c),Y(r),X(c+1)-X(c),Y(r+1)-Y(r))
  }))
- lettering(ctx,path,s)
+ lettering(canvas.getContext('2d'),path,s)
  return {slots,unique:Math.min(photos.length,slots)}
 }
 const api={GLYPHS,RATIOS,PRESETS,getExportDimensions,mulberry32,splitTextLines,buildGridMask,assignTileIndices,computeJustifiedRows,createDemoPhotos,renderCollage}

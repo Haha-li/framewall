@@ -1,9 +1,19 @@
 ﻿(()=>{
 'use strict'
 const E=window.WallEngine,$=id=>document.getElementById(id),all=q=>document.querySelectorAll(q)
-const s={text:'2026',mode:'grid-mask',layout:'auto',ratio:'9:16',res:'2K',format:'JPG',grain:24,textOpacity:100,textSize:76,density:2,gap:0,quality:94,start:E.PRESETS[0][1],end:E.PRESETS[0][2],seed:14}
-const canvas=document.querySelector('canvas'),demos=E.createDemoPhotos().map(image=>({image}))
-let photos=[...demos],zoom=100,frame,timer,busy=false
+const s={text:'2026',mode:'grid-mask',layout:'auto',ratio:'9:16',res:'2K',format:'JPG',grain:24,textOpacity:100,textSize:76,density:2,gap:0,quality:94,start:E.PRESETS[0][1],end:E.PRESETS[0][2],seed:14,photosVersion:0}
+const db=window.WallStorage
+Object.assign(s,db.loadSettings())
+$('text').value=s.text
+let settingsTimer,lastTime=0
+function persist(){
+ clearTimeout(settingsTimer)
+ if(!db.saveSettings(s))notify('无法保存排版设置')
+}
+window.addEventListener('pagehide',persist)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
+const canvas=document.querySelector('canvas'),demos=E.createDemoPhotos().map(image=>({image,isDemo:true}))
+let photos=[...demos],zoom=100,frame,timer,busy=true
 function notify(msg){clearTimeout(timer);$('toast').textContent=msg;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function resize(){
  const view=$('view'),scale=Math.min(view.clientWidth/canvas.width,view.clientHeight/canvas.height)*zoom/100
@@ -11,7 +21,7 @@ function resize(){
 }
 function photoStatus({slots,unique}){
  if(!photos.length)return '请导入照片'
- if(!photos[0].file)return '示例素材 · 导入你的照片自动替换'
+ if(photos[0].isDemo)return '示例素材 · 导入你的照片自动替换'
  const prefix=`本地 ${photos.length} 张 · `
  if(photos.length<slots)return prefix+`循环填满 ${slots} 格`
  if(photos.length>slots)return prefix+`已展示 ${unique} 张`
@@ -20,7 +30,7 @@ function photoStatus({slots,unique}){
 function render(){
  const {width,height}=E.getExportDimensions(s.ratio,s.res)
  $('dimensions').textContent=`${width} × ${height} px`
- const factor=1200/Math.max(width,height)
+ const factor=(window.innerWidth<=900?720:1080)/Math.max(width,height)
  canvas.width=Math.round(width*factor);canvas.height=Math.round(height*factor)
  try{
   const stats=E.renderCollage(canvas,photos.map(p=>p.image),s)
@@ -30,6 +40,7 @@ function render(){
  resize()
 }
 function refresh(){
+ clearTimeout(settingsTimer);settingsTimer=setTimeout(persist,250)
  all('[data-key] button').forEach(b=>b.setAttribute('aria-pressed',(b.value||b.textContent)===s[b.parentElement.dataset.key]))
  for(const id of ['start','end']){$(id).value=s[id];$(id).nextElementSibling.textContent=s[id]}
  all('#colors button').forEach((b,i)=>b.classList.toggle('selected',E.PRESETS[i][1]===s.start&&E.PRESETS[i][2]===s.end))
@@ -71,57 +82,136 @@ new ResizeObserver(resize).observe($('view'))
 $('collapse').onclick=()=>{
  const strip=$('strip');strip.hidden=!strip.hidden;$('collapse').setAttribute('aria-expanded',!strip.hidden);$('collapse').textContent=(strip.hidden?'›':'⌄')+'　照片素材'
 }
+function release(c){c.width=0;c.height=0}
+function revokePhoto(p){
+ if(p.isDemo)return
+ URL.revokeObjectURL(p.thumbUrl);release(p.image)
+}
 function tray(){
+ s.photosVersion++
  $('count').textContent=photos.length
-
  const strip=$('strip');strip.replaceChildren(strip.firstElementChild)
- photos.forEach(({image},i)=>{
- const box=document.createElement('div'),img=new Image(),remove=document.createElement('button')
- img.src=image.toDataURL('image/jpeg',.7);img.alt=`素材 ${i+1}`;remove.textContent='×';remove.setAttribute('aria-label',`移除素材 ${i+1}`)
- remove.onclick=()=>{if(!busy){photos.splice(i,1);tray()}}
- box.append(img,remove);strip.append(box)
+ photos.forEach((item,i)=>{
+  const box=document.createElement('div'),img=new Image(),remove=document.createElement('button')
+  img.loading='lazy';img.decoding='async';img.src=item.thumbUrl;img.alt=`素材 ${i+1}`
+  remove.textContent='×';remove.setAttribute('aria-label',`移除素材 ${i+1}`)
+  remove.onclick=()=>discard([item],photos.filter(p=>p!==item),item.id)
+  box.append(img,remove);strip.append(box)
  });refresh()
 }
-$('clear').onclick=()=>{if(!busy){photos=[];tray()}}
-$('restore').onclick=()=>{if(!busy){photos=[...demos];tray()}}
+// Serialize mutations with imports and exports to keep their source list stable.
+async function discard(items,next,id){
+ if(busy)return notify('正在处理，请稍候')
+ busy=true
+ try{
+  if(id)await db.deletePhoto(id)
+  if(!id)await db.clearPhotos()
+ }catch(error){notify(`本地记录未清除：${error.message}`)}
+ items.forEach(revokePhoto);photos=next;busy=false;tray()
+}
+$('clear').onclick=()=>discard(photos,[])
+$('restore').onclick=()=>discard(photos,[...demos])
 async function decode(file){
  if(window.createImageBitmap)return createImageBitmap(file)
  const img=new Image();img.src=URL.createObjectURL(file)
  try{await img.decode();return img}finally{URL.revokeObjectURL(img.src)}
 }
-async function scaled(file,limit){
- const img=await decode(file),image=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(img.width,img.height))
- image.width=Math.max(1,Math.round(img.width*scale));image.height=Math.max(1,Math.round(img.height*scale))
- image.getContext('2d').drawImage(img,0,0,image.width,image.height);img.close?.();return image
+function scaleTo(img,limit){
+ const c=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(img.width,img.height))
+ c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale))
+ const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,c.width,c.height)
+ return c
+}
+async function scaled(blob,limit){
+ const img=await decode(blob)
+ try{return scaleTo(img,limit)}finally{img.close?.()}
+}
+function encode(c,quality,type='image/jpeg'){
+ return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('图片编码失败')),type,quality))
+}
+async function thumbnail(image){
+ const c=scaleTo(image,120)
+ try{return URL.createObjectURL(await encode(c,.7))}finally{release(c)}
+}
+async function prepare(file){
+ const c=await scaled(file,960)
+ try{
+  const blob=await encode(c,.92),image=scaleTo(c,200),thumbUrl=await thumbnail(image)
+  lastTime=Math.max(Date.now(),lastTime+1)
+  const id=crypto.getRandomValues(new Uint32Array(4)).join('-')
+  return {id,blob,image,thumbUrl,isDemo:false,createdAt:lastTime,width:c.width,height:c.height}
+ }finally{release(c)}
+}
+const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0))
+function progress(msg){
+ $('status').textContent=msg
+ if(window.innerWidth<=900)notify(msg)
+}
+async function store({id,blob,width,height,createdAt}){
+ try{await db.putPhoto({id,blob,width,height,createdAt});return true}
+ catch(error){console.warn('无法保存照片',error);return false}
 }
 async function add(files){
  if(busy)return notify('正在处理，请稍候')
- busy=true;const items=[];let failed=0
- for(const file of files){
- try{items.push({file,image:await scaled(file,320)})}catch(error){failed++;console.warn(file.name,error)}
+ busy=true;const items=[];let failed=0,saved=true
+ for(const [i,file] of files.entries()){
+  progress(`正在导入 ${i+1}/${files.length}…`)
+  try{
+   const item=await prepare(file);items.push(item)
+   if(!await store(item))saved=false
+  }catch(error){failed++;console.warn(file.name,error)}
+  if(i%2===1)await yieldUI()
  }
- if(items.length)photos=photos[0]?.file?photos.concat(items):items
- busy=false;tray();notify(`已导入 ${items.length} 张`+(failed?`，${failed} 张无法读取`:''))
+ if(items.length)photos=photos[0]?.isDemo?items:photos.concat(items)
+ busy=false;tray()
+ const report=`已导入 ${items.length} 张`+(failed?`，${failed} 张无法读取`:'')
+ notify(report+(saved?'':'；本地保存失败，刷新后需重新导入'))
+}
+async function restore(){
+ const items=[]
+ try{
+  const records=await db.loadPhotos()
+  for(const [i,record] of records.entries()){
+   progress(`正在恢复照片 ${i+1}/${records.length}…`)
+   const image=await scaled(record.blob,200)
+   items.push({...record,image,thumbUrl:await thumbnail(image),isDemo:false})
+   lastTime=record.createdAt
+   if(i%2===1)await yieldUI()
+  }
+  if(items.length)notify(`已恢复 ${items.length} 张照片`)
+ }catch(error){notify(`本地照片恢复失败：${error.message}`)}
+ if(items.length)photos=items
+ busy=false;tray()
 }
 all('.import').forEach(b=>b.onclick=()=>$('files').click())
 $('files').onchange=e=>{add([...e.target.files]);e.target.value=''}
 window.ondragover=e=>{e.preventDefault();$('drop').hidden=false}
 window.ondragleave=e=>{if(!e.relatedTarget)$('drop').hidden=true}
 window.ondrop=e=>{e.preventDefault();$('drop').hidden=true;add([...e.dataTransfer.files])}
+function tileLimit(out,cfg){
+ if(cfg.mode==='masonry-overlay')return Math.min(960,Math.max(420,Math.ceil(out.height/6)))
+ const grid=E.buildGridMask(cfg.text,cfg)
+ return Math.min(960,Math.max(280,Math.ceil(Math.max(out.width/grid.cols,out.height/grid.rows)*1.5)))
+}
 async function save(){
  if(busy)return notify('正在处理，请稍候')
  if(!photos.length)return notify('请先导入照片')
  busy=true;const cfg={...s},out=Object.assign(document.createElement('canvas'),E.getExportDimensions(cfg.ratio,cfg.res))
  const buttons=[...all('.save')],labels=buttons.map(b=>b.innerHTML)
  buttons.forEach(b=>{b.disabled=true;b.textContent='导出中…'})
- try{
  const sources=[]
- for(const p of photos)sources.push(p.file?await scaled(p.file,Math.ceil(Math.max(out.width,out.height)/5)):p.image)
- E.renderCollage(out,sources,cfg)
- const blob=await new Promise(resolve=>out.toBlob(resolve,cfg.format==='PNG'?'image/png':'image/jpeg',cfg.quality/100))
- if(!blob)throw Error('图片编码失败')
+ try{
+ const limit=tileLimit(out,cfg)
+ for(const [i,p] of photos.entries()){
+  sources.push(p.isDemo?p.image:await scaled(p.blob,limit))
+  if(i%8===7){buttons.forEach(b=>b.textContent=`导出中 ${i+1}/${photos.length}…`);await yieldUI()}
+ }
+ E.renderCollage(out,sources,{...cfg,noCache:true})
+ const blob=await encode(out,cfg.quality/100,cfg.format==='PNG'?'image/png':'image/jpeg')
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`framewall-${cfg.text}-${cfg.ratio.replace(':','x')}.${cfg.format.toLowerCase()}`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
- }catch(error){notify(error.message)}finally{busy=false;buttons.forEach((b,i)=>{b.disabled=false;b.innerHTML=labels[i]})}
+ }catch(error){notify(error.message)}finally{
+ sources.forEach((c,i)=>{if(!photos[i].isDemo)release(c)})
+ release(out);busy=false;buttons.forEach((b,i)=>{b.disabled=false;b.innerHTML=labels[i]})}
 }
 all('.save').forEach(b=>b.onclick=save)
 const themeKey='framewall-theme'
@@ -140,5 +230,5 @@ function applyTheme(theme){
 }
 $('theme').onclick=()=>applyTheme(s.theme==='dark'?'light':'dark')
 applyTheme(initialTheme)
-tray()
+Promise.all(demos.map(async p=>{p.thumbUrl=await thumbnail(p.image)})).then(restore).catch(error=>{busy=false;notify(error.message)})
 })()
