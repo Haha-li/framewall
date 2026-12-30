@@ -126,12 +126,15 @@ function renderCollage(canvas,photos,s){
  const {mask,cols,rows,tw,th,left,top}=grid,rng=mulberry32(s.seed),path=new Path2D()
  const overlay=s.mode==='masonry-overlay',gap=Math.round(s.gap*Math.min(width,height)/720)
  ctx.fillStyle=s.theme==='dark'?'#111114':'#ffffff';ctx.fillRect(0,0,width,height)
- if(!photos.length)return
+ let slots=overlay?0:mask.flat().filter(ink=>!ink).length
+ if(!photos.length)return {slots,unique:0}
  const ids=assignTileIndices(mask,photos.length,rng)
  if(overlay){
  const rowCount=Math.round((5+s.density*2)*height/Math.min(width,height))
  const bands=computeJustifiedRows(shuffle([...photos],rng),{width,height,rowCount})
- bands.flat().forEach(box=>cover(ctx,box.photo,{...box,gap}))
+ const boxes=bands.flat()
+ slots=boxes.length
+ boxes.forEach(box=>cover(ctx,box.photo,{...box,gap}))
  }
  const unit=Math.min(width/tw,height/th)*s.textSize/100
  const X=x=>Math.round(overlay?width/2+(x-left-tw/2)*unit:x*width/cols)
@@ -142,6 +145,7 @@ function renderCollage(canvas,photos,s){
  if(!overlay&&!ink)cover(ctx,photos[ids[r][c]],{x,y,w,h,gap})
  }))
  lettering(ctx,path,s)
+ return {slots,unique:Math.min(photos.length,slots)}
 }
 const api={GLYPHS,RATIOS,PRESETS,getExportDimensions,mulberry32,splitTextLines,buildGridMask,assignTileIndices,computeJustifiedRows,createDemoPhotos,renderCollage}
 if(typeof module==='object')module.exports=api

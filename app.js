@@ -9,12 +9,24 @@ function resize(){
  const view=$('view'),scale=Math.min(view.clientWidth/canvas.width,view.clientHeight/canvas.height)*zoom/100
  canvas.style.width=canvas.width*scale+'px';canvas.style.height=canvas.height*scale+'px';$('zoom').textContent=zoom+'%'
 }
+function photoStatus({slots,unique}){
+ if(!photos.length)return '请导入照片'
+ if(!photos[0].file)return '示例素材 · 导入你的照片自动替换'
+ const prefix=`本地 ${photos.length} 张 · `
+ if(photos.length<slots)return prefix+`循环填满 ${slots} 格`
+ if(photos.length>slots)return prefix+`已展示 ${unique} 张`
+ return prefix+'刚好铺满'
+}
 function render(){
  const {width,height}=E.getExportDimensions(s.ratio,s.res)
  $('dimensions').textContent=`${width} × ${height} px`
  const factor=1200/Math.max(width,height)
  canvas.width=Math.round(width*factor);canvas.height=Math.round(height*factor)
- try{E.renderCollage(canvas,photos.map(p=>p.image),s)}catch(error){notify(error.message)}
+ try{
+  const stats=E.renderCollage(canvas,photos.map(p=>p.image),s)
+  $('dimensions').textContent+=` · 占 ${stats.slots} 张`
+  $('status').textContent=photoStatus(stats)
+ }catch(error){$('status').textContent=error.message;notify(error.message)}
  resize()
 }
 function refresh(){
@@ -61,7 +73,7 @@ $('collapse').onclick=()=>{
 }
 function tray(){
  $('count').textContent=photos.length
- $('status').textContent=photos[0]?.file?'本地照片':photos.length?'示例素材 · 导入你的照片自动替换':'请导入照片'
+
  const strip=$('strip');strip.replaceChildren(strip.firstElementChild)
  photos.forEach(({image},i)=>{
  const box=document.createElement('div'),img=new Image(),remove=document.createElement('button')

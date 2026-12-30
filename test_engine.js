@@ -7,6 +7,7 @@ test('换行',()=>{
  assert.throws(()=>e.splitTextLines('!',opts))
 })
 const grid=e.buildGridMask('2026',opts)
+test('默认照片格数',()=>assert.equal(grid.mask.flat().filter(v=>!v).length,308))
 test('字形',()=>{
  assert.ok(grid.rows>grid.cols)
  assert.deepEqual(grid.mask[grid.top+2].slice(grid.left,grid.left+5),[false,false,false,true,true])
