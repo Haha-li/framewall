@@ -1,0 +1,13 @@
+﻿<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>拾光墙 · 照片拼图工作台</title><link rel="stylesheet" href="styles.css"><script defer src="engine.js"></script><script defer src="app.js"></script></head>
+<body><aside class="dock"><header><span class="logo">◩</span><div><strong>拾光墙</strong> <small>FRAMEWALL</small><div class="privacy">本地处理 · 不上传照片</div></div></header>
+<section><h2>排版模式</h2><div data-key="mode"><button value="grid-mask">▦　网格不切图</button><button value="masonry-overlay">▤　错落叠字</button></div></section>
+<section><h2>文字与质感</h2><div class="line year"><input id="text" aria-label="拼图文字" maxlength="12" value="2026" placeholder="2026 或英文"><button id="prev" aria-label="减一年">−</button><button id="next" aria-label="加一年">＋</button></div>
+<div data-key="layout"><button value="auto">自动</button><button value="stack">2 × 2</button><button value="row">单行</button></div>
+<div class="line caption">渐变配色<button id="reverse">⇄ 反转</button></div><div id="colors"></div><div class="line"><label><input type="color" id="start"><code></code></label>→<label><input type="color" id="end"><code></code></label></div>
+<div id="texture"></div></section>
+<section><h2>画布与布局</h2><div data-key="ratio" id="ratios"></div><div id="layoutRanges"></div></section>
+<section><h2>导出设置</h2><div class="line"><div data-key="res"><button>2K</button><button>4K</button></div><div data-key="format"><button>JPG</button><button>PNG</button></div></div><div id="qualityRange"></div><button class="primary save">导出成图</button></section></aside>
+<main class="stage"><nav><span id="dimensions"></span><span id="status"></span><button class="import">＋ 导入照片</button><button class="primary save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出</button></nav>
+<div id="stage"><div id="view"><canvas aria-label="照片墙预览"></canvas></div><div id="tools"><button id="shuffle"><svg viewBox="0 0 24 24"><path d="M3 5h3c6 0 6 14 12 14h3m-4-4 4 4-4 4M3 19h3c3 0 4-3 5-5m2-5c2-4 3-4 8-4l-4-4m4 4-4 4"/></svg>随机重排</button><i></i><button id="minus" aria-label="缩小">−</button><code id="zoom">100%</code><button id="plus" aria-label="放大">＋</button><i></i><button id="fit">适应</button></div></div>
+<footer><div class="line"><button id="collapse" aria-expanded="true">⌄　照片素材</button><b id="count"></b><span></span><button id="clear">清空</button><button id="restore">恢复示例</button></div><div id="strip"><button class="import">＋<br>导入</button></div></footer></main>
+<input type="file" multiple accept="image/*" hidden id="files"><div id="toast" role="status" hidden></div><div id="drop" hidden>松开鼠标，导入照片</div></body></html>

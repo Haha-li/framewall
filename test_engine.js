@@ -1,0 +1,29 @@
+﻿const test=require('node:test'),assert=require('node:assert/strict'),e=require('./engine')
+const opts={ratio:'9:16',layout:'auto',density:2}
+test('换行',()=>{
+ assert.deepEqual(e.splitTextLines('2026',opts),['20','26'])
+ assert.deepEqual(e.splitTextLines('2026',{...opts,ratio:'16:9'}),['2026'])
+ assert.deepEqual(e.splitTextLines('ab\ncd',opts),['AB','CD'])
+ assert.throws(()=>e.splitTextLines('!',opts))
+})
+const grid=e.buildGridMask('2026',opts)
+test('字形',()=>{
+ assert.ok(grid.rows>grid.cols)
+ assert.deepEqual(grid.mask[grid.top+2].slice(grid.left,grid.left+5),[false,false,false,true,true])
+})
+test('相邻去重',()=>{
+ const g=e.assignTileIndices(grid.mask,10,e.mulberry32(1))
+ g.forEach((row,y)=>row.forEach((v,x)=>{if(v!==null){assert.notEqual(v,row[x-1]);assert.notEqual(v,g[y-1]?.[x])}}))
+})
+test('照片行铺满',()=>{
+ const rows=e.computeJustifiedRows([{width:3,height:4},{width:5,height:3}],{width:301,height:500,rowCount:7})
+ assert.equal(rows.length,7)
+ for(const row of rows){assert.equal(row[0].x,0);assert.equal(row.at(-1).x+row.at(-1).w,301)}
+ const last=rows.at(-1)[0];assert.equal(last.y+last.h,500)
+})
+test('分辨率',()=>{
+ for(const [r,w,h] of [['9:16',1440,2560],['16:9',2560,1440]]){
+ assert.deepEqual(e.getExportDimensions(r,'2K'),{width:w,height:h})
+ assert.deepEqual(e.getExportDimensions(r,'4K'),{width:w*1.5,height:h*1.5})
+ }
+})
