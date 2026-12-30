@@ -61,6 +61,34 @@ function assignTileIndices(mask,count,rng){
  mask.forEach((row,y)=>row.forEach((ink,x)=>{if(!ink)g[y][x]=pick(y,x)}))
  return g
 }
+function fitRow(items,total,{width,y,h}){
+ let edge=0
+ return items.map(({photo,end})=>{
+  const x=edge;edge=Math.round(end/total*width)
+  return {photo,x,y,w:edge-x,h}
+ })
+}
+function computeExactJustifiedRows(photos,{width,height}){
+ if(!photos.length)return []
+ const aspects=photos.map(p=>p.width/p.height)
+ let remaining=aspects.reduce((a,b)=>a+b,0),cursor=0,weight=0
+ const count=Math.max(1,Math.min(photos.length,Math.round(Math.sqrt(remaining*height/width))))
+ const rows=Array.from({length:count},(_,i)=>{
+  const left=count-i,target=remaining/left,items=[]
+  let total=0
+  // Reserve one photo per later row; the final row consumes the remainder.
+  do{
+   total+=aspects[cursor];items.push({photo:photos[cursor++],end:total})
+  }while(cursor<=photos.length-left&&(left===1||total+aspects[cursor]/2<=target))
+  remaining-=total;weight+=1/total
+  return {items,total,end:weight}
+ })
+ let edge=0
+ return rows.map(({items,total,end})=>{
+  const y=edge;edge=Math.round(end/weight*height)
+  return fitRow(items,total,{width,y,h:edge-y})
+ })
+}
 function computeJustifiedRows(photos,{width,height,rowCount}){
  let cursor=0
  const target=width*rowCount/height
@@ -72,11 +100,7 @@ function computeJustifiedRows(photos,{width,height,rowCount}){
  total+=aspect;items.push({photo,end:total})
  }while(total<target)
  const y=Math.round(i*height/rowCount),h=Math.round((i+1)*height/rowCount)-y
- let edge=0
- return items.map(({photo,end})=>{
- const x=edge;edge=Math.round(end/total*width)
- return {photo,x,y,w:edge-x,h}
- })
+ return fitRow(items,total,{width,y,h})
  })
 }
 function surface(width,height){return Object.assign(document.createElement('canvas'),{width,height})}
@@ -144,7 +168,8 @@ function paintPhotos(base,photos,{s,grid,overlay}){
  if(overlay){
   if(!photos.length)return 0
   const rowCount=Math.round((5+s.density*2)*height/Math.min(width,height))
-  const boxes=computeJustifiedRows(shuffle([...photos],rng),{width,height,rowCount}).flat()
+  const layout=s.fillMode==='exact'?computeExactJustifiedRows:computeJustifiedRows
+  const boxes=layout(shuffle([...photos],rng),{width,height,rowCount}).flat()
   boxes.forEach(box=>cover(ctx,box.photo,{...box,gap}))
   return boxes.length
  }
@@ -162,7 +187,7 @@ function paintPhotos(base,photos,{s,grid,overlay}){
 function photoLayer(canvas,photos,options){
  const {s,overlay}=options,{width,height}=canvas
  if(s.noCache)return paintPhotos(canvas,photos,options)
- const key=[width,height,s.mode,s.ratio,s.density,s.gap,s.seed,s.theme,s.photosVersion,overlay?'':`${s.text}|${s.layout}`].join('|')
+ const key=[width,height,s.mode,s.fillMode,s.ratio,s.density,s.gap,s.seed,s.theme,s.photosVersion,overlay?'':`${s.text}|${s.layout}`].join('|')
  let entry=baseCache.get(canvas)
  if(entry?.key!==key){
   const base=surface(width,height),slots=paintPhotos(base,photos,options)
@@ -186,6 +211,6 @@ function renderCollage(canvas,photos,s){
  lettering(canvas.getContext('2d'),{path,x,y,w:X(left+tw)-x,h:Y(top+th)-y},s)
  return {slots,unique:Math.min(photos.length,slots)}
 }
-const api={resolutions,GLYPHS,RATIOS,PRESETS,getExportDimensions,mulberry32,splitTextLines,buildGridMask,assignTileIndices,computeJustifiedRows,createDemoPhotos,renderCollage}
+const api={resolutions,GLYPHS,RATIOS,PRESETS,getExportDimensions,mulberry32,splitTextLines,buildGridMask,assignTileIndices,computeJustifiedRows,computeExactJustifiedRows,createDemoPhotos,renderCollage}
 if(typeof module==='object')module.exports=api
 else window.WallEngine=api

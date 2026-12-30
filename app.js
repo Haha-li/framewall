@@ -1,7 +1,7 @@
 ﻿(()=>{
 'use strict'
 const E=window.WallEngine,$=id=>document.getElementById(id),all=q=>document.querySelectorAll(q)
-const s={text:'2026',mode:'grid-mask',layout:'auto',ratio:'9:16',res:'4K',format:'PNG',grain:24,textOpacity:100,textSize:76,density:2,gap:0,quality:94,start:E.PRESETS[0][1],end:E.PRESETS[0][2],seed:14,photosVersion:0}
+const s={text:'2026',mode:'grid-mask',fillMode:'exact',layout:'auto',ratio:'9:16',res:'4K',format:'PNG',grain:24,textOpacity:100,textSize:76,density:2,gap:0,quality:94,start:E.PRESETS[0][1],end:E.PRESETS[0][2],seed:14,photosVersion:0}
 const db=window.WallStorage
 Object.assign(s,db.loadSettings())
 $('text').value=s.text
@@ -40,6 +40,8 @@ function render(){
  resize()
 }
 function refresh(){
+ $('fillModeWrap').hidden=s.mode!=='masonry-overlay'
+ $('density').parentElement.hidden=s.mode==='masonry-overlay'&&s.fillMode==='exact'
  $('resHint').hidden=!['8K','16K'].includes(s.res)
  clearTimeout(settingsTimer);settingsTimer=setTimeout(persist,250)
  all('[data-key] button').forEach(b=>b.setAttribute('aria-pressed',(b.value||b.textContent)===s[b.parentElement.dataset.key]))

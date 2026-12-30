@@ -36,3 +36,17 @@ test('超高清尺寸与非法输入',()=>{
  assert.throws(()=>e.getExportDimensions('1:1','10K'))
  assert.throws(()=>e.getExportDimensions('unknown','8K'))
 })
+for(const n of [0,1,4,24,81])test(`按张数铺满 ${n} 张`,()=>{
+ const photos=Array.from({length:n},(_,id)=>({id,width:3+id%4,height:4}))
+ const rows=e.computeExactJustifiedRows(photos,{width:405,height:720})
+ assert.deepEqual(rows.flat().map(b=>b.photo),photos)
+ let y=0
+ for(const row of rows){
+  assert.equal(row[0].y,y)
+  assert.equal(row[0].x,0)
+  assert.equal(row.at(-1).x+row.at(-1).w,405)
+  assert.ok(row.every((b,i)=>b.h>0&&b.w>0&&(!i||b.x===row[i-1].x+row[i-1].w)))
+  y+=row[0].h
+ }
+ assert.equal(y,n?720:0)
+})

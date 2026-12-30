@@ -89,4 +89,6 @@
 @media(max-width:420px){nav{flex-wrap:wrap}#theme{padding:8px 4px}nav .save svg{display:none}}
 
 [data-key="format"]{margin-top:9px}
+#fillModeWrap{margin-top:12px}
+#fillModeWrap .caption{margin:0 0 6px}
 .hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}

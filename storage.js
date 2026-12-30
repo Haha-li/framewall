@@ -1,7 +1,7 @@
 ﻿(()=>{
 'use strict'
 const key='framewall-state',store='photos'
-const fields='text mode layout ratio res format grain textOpacity textSize density gap quality start end seed'.split(' ')
+const fields='text mode fillMode layout ratio res format grain textOpacity textSize density gap quality start end seed'.split(' ')
 function loadSettings(){
  try{
   const raw=localStorage.getItem(key)
