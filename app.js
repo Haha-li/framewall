@@ -112,5 +112,21 @@ async function save(){
  }catch(error){notify(error.message)}finally{busy=false;buttons.forEach((b,i)=>{b.disabled=false;b.innerHTML=labels[i]})}
 }
 all('.save').forEach(b=>b.onclick=save)
+const themeKey='framewall-theme'
+let initialTheme='light'
+try{
+ if(localStorage.getItem(themeKey)==='dark')initialTheme='dark'
+}catch(error){console.warn('无法读取主题偏好',error)}
+function applyTheme(theme){
+ document.documentElement.dataset.theme=theme
+ s.theme=theme
+ const label=theme==='dark'?'浅色':'暗色'
+ $('theme').textContent=(theme==='dark'?'☀ ':'☾ ')+label
+ $('theme').setAttribute('aria-label','切换到'+label+'主题')
+ try{localStorage.setItem(themeKey,theme)}catch(error){console.warn('无法保存主题偏好',error)}
+ refresh()
+}
+$('theme').onclick=()=>applyTheme(s.theme==='dark'?'light':'dark')
+applyTheme(initialTheme)
 tray()
 })()

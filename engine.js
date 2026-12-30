@@ -125,7 +125,7 @@ function renderCollage(canvas,photos,s){
  const {width,height}=canvas,ctx=canvas.getContext('2d'),grid=buildGridMask(s.text,s)
  const {mask,cols,rows,tw,th,left,top}=grid,rng=mulberry32(s.seed),path=new Path2D()
  const overlay=s.mode==='masonry-overlay',gap=Math.round(s.gap*Math.min(width,height)/720)
- ctx.fillStyle='#111114';ctx.fillRect(0,0,width,height)
+ ctx.fillStyle=s.theme==='dark'?'#111114':'#ffffff';ctx.fillRect(0,0,width,height)
  if(!photos.length)return
  const ids=assignTileIndices(mask,photos.length,rng)
  if(overlay){
