@@ -28,3 +28,11 @@ test('分辨率',()=>{
  assert.deepEqual(e.getExportDimensions(r,'4K'),{width:w*1.5,height:h*1.5})
  }
 })
+test('超高清尺寸与非法输入',()=>{
+ for(const [r,w,h] of [['9:16',4320,7680],['16:9',7680,4320],['3:4',4800,6400],['2:3',5120,7680],['1:1',6000,6000]]){
+  assert.deepEqual(e.getExportDimensions(r,'8K'),{width:w,height:h})
+  assert.deepEqual(e.getExportDimensions(r,'16K'),{width:w*2,height:h*2})
+ }
+ assert.throws(()=>e.getExportDimensions('1:1','10K'))
+ assert.throws(()=>e.getExportDimensions('unknown','8K'))
+})

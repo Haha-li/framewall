@@ -40,6 +40,7 @@ function render(){
  resize()
 }
 function refresh(){
+ $('resHint').hidden=!['8K','16K'].includes(s.res)
  clearTimeout(settingsTimer);settingsTimer=setTimeout(persist,250)
  all('[data-key] button').forEach(b=>b.setAttribute('aria-pressed',(b.value||b.textContent)===s[b.parentElement.dataset.key]))
  for(const id of ['start','end']){$(id).value=s[id];$(id).nextElementSibling.textContent=s[id]}
@@ -139,7 +140,7 @@ async function prepare(file){
   const blob=await encode(c,.92),image=scaleTo(c,200),thumbUrl=await thumbnail(image)
   lastTime=Math.max(Date.now(),lastTime+1)
   const id=crypto.getRandomValues(new Uint32Array(4)).join('-')
-  return {id,blob,image,thumbUrl,isDemo:false,createdAt:lastTime,width:c.width,height:c.height}
+  return {id,file,blob,image,thumbUrl,isDemo:false,createdAt:lastTime,width:c.width,height:c.height}
  }finally{release(c)}
 }
 const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0))
@@ -189,9 +190,9 @@ window.ondragover=e=>{e.preventDefault();$('drop').hidden=false}
 window.ondragleave=e=>{if(!e.relatedTarget)$('drop').hidden=true}
 window.ondrop=e=>{e.preventDefault();$('drop').hidden=true;add([...e.dataTransfer.files])}
 function tileLimit(out,cfg){
- if(cfg.mode==='masonry-overlay')return Math.min(960,Math.max(420,Math.ceil(out.height/6)))
+ if(cfg.mode==='masonry-overlay')return Math.min(1400,Math.max(420,Math.ceil(out.height/6)))
  const grid=E.buildGridMask(cfg.text,cfg)
- return Math.min(960,Math.max(280,Math.ceil(Math.max(out.width/grid.cols,out.height/grid.rows)*1.5)))
+ return Math.min(1280,Math.max(280,Math.ceil(Math.max(out.width/grid.cols,out.height/grid.rows)*1.25)))
 }
 async function save(){
  if(busy)return notify('正在处理，请稍候')
@@ -201,15 +202,19 @@ async function save(){
  buttons.forEach(b=>{b.disabled=true;b.textContent='导出中…'})
  const sources=[]
  try{
+ if(!out.getContext('2d'))throw Error('当前设备不支持此分辨率，请选择 4K 或在电脑上导出')
  const limit=tileLimit(out,cfg)
  for(const [i,p] of photos.entries()){
-  sources.push(p.isDemo?p.image:await scaled(p.blob,limit))
+  sources.push(p.isDemo?p.image:await scaled(p.file||p.blob,limit))
   if(i%8===7){buttons.forEach(b=>b.textContent=`导出中 ${i+1}/${photos.length}…`);await yieldUI()}
  }
  E.renderCollage(out,sources,{...cfg,noCache:true})
  const blob=await encode(out,cfg.quality/100,cfg.format==='PNG'?'image/png':'image/jpeg')
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`framewall-${cfg.text}-${cfg.ratio.replace(':','x')}.${cfg.format.toLowerCase()}`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
- }catch(error){notify(error.message)}finally{
+ }catch(error){
+  const hint=['8K','16K'].includes(cfg.res)?'，请尝试 JPG、4K 或在电脑上导出':''
+  notify(error.message+hint)
+ }finally{
  sources.forEach((c,i)=>{if(!photos[i].isDemo)release(c)})
  release(out);busy=false;buttons.forEach((b,i)=>{b.disabled=false;b.innerHTML=labels[i]})}
 }

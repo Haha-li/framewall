@@ -7,7 +7,7 @@ function loadSettings(){
   const raw=localStorage.getItem(key)
   if(!raw)return {}
   const saved=JSON.parse(raw)
-  if(!Object.hasOwn(WallEngine.RATIOS,saved.ratio)||!['2K','4K'].includes(saved.res))throw Error('无效画布参数')
+  if(!Object.hasOwn(WallEngine.RATIOS,saved.ratio)||!WallEngine.resolutions.includes(saved.res))throw Error('无效画布参数')
   return Object.fromEntries(fields.filter(k=>Object.hasOwn(saved,k)).map(k=>[k,saved[k]]))
  }catch(error){console.warn('读取排版失败',error);return {}}
 }

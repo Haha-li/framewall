@@ -1,8 +1,15 @@
 ﻿const GLYPHS = {"0": [31, 31, 27, 27, 27, 27, 31, 31], "1": [6, 14, 6, 6, 6, 6, 31, 31], "2": [31, 31, 3, 31, 31, 24, 31, 31], "3": [31, 31, 3, 15, 15, 3, 31, 31], "4": [27, 27, 27, 31, 31, 3, 3, 3], "5": [31, 31, 24, 31, 31, 3, 31, 31], "6": [31, 31, 24, 31, 31, 27, 31, 31], "7": [31, 31, 3, 3, 6, 6, 6, 6], "8": [31, 31, 27, 31, 31, 27, 31, 31], "9": [31, 31, 27, 31, 31, 3, 31, 31], "A": [14, 31, 27, 27, 31, 31, 27, 27], "B": [30, 31, 27, 30, 31, 27, 31, 30], "C": [15, 31, 24, 24, 24, 24, 31, 15], "D": [30, 31, 27, 27, 27, 27, 31, 30], "E": [31, 31, 24, 30, 30, 24, 31, 31], "F": [31, 31, 24, 30, 30, 24, 24, 24], "G": [15, 31, 24, 24, 23, 19, 31, 15], "H": [27, 27, 27, 31, 31, 27, 27, 27], "I": [31, 31, 4, 4, 4, 4, 31, 31], "J": [15, 15, 3, 3, 3, 27, 31, 14], "K": [27, 27, 30, 28, 28, 30, 27, 27], "L": [24, 24, 24, 24, 24, 24, 31, 31], "M": [17, 27, 31, 31, 21, 17, 17, 17], "N": [17, 25, 29, 29, 23, 23, 19, 17], "O": [14, 31, 27, 27, 27, 27, 31, 14], "P": [30, 31, 27, 31, 30, 24, 24, 24], "Q": [14, 31, 27, 27, 27, 29, 30, 15], "R": [30, 31, 27, 31, 30, 30, 27, 27], "S": [15, 31, 24, 30, 15, 3, 31, 30], "T": [31, 31, 4, 4, 4, 4, 4, 4], "U": [27, 27, 27, 27, 27, 27, 31, 14], "V": [27, 27, 27, 27, 27, 14, 14, 4], "W": [17, 17, 17, 21, 31, 31, 27, 17], "X": [27, 27, 14, 4, 4, 14, 27, 27], "Y": [27, 27, 27, 14, 4, 4, 4, 4], "Z": [31, 31, 3, 6, 12, 24, 31, 31], " ": [0, 0, 0, 0, 0, 0, 0, 0]}
 const RATIOS={'9:16':[[1440,2560],[2160,3840]],'3:4':[[1500,2000],[2400,3200]],'2:3':[[1600,2400],[2560,3840]],'16:9':[[2560,1440],[3840,2160]],'1:1':[[2000,2000],[3000,3000]]}
+const resolutions=['2K','4K','8K','16K']
+for(const sizes of Object.values(RATIOS)){
+ const [w,h]=sizes[1]
+ sizes.push([w*2,h*2],[w*4,h*4])
+}
 const PRESETS=[['暖陶土','#B5562E','#F0D9B5'],['落日玫瑰','#E05A7A','#F6C86E'],['暮海青蓝','#1F6F8B','#99F3BD'],['苔原森绿','#2F6D50','#C9DF9A'],['暮紫霞光','#6D4C9F','#F29F8F'],['黑金胶片','#2B2623','#D8B26E']]
 function getExportDimensions(r,res){
- const [width,height]=RATIOS[r][Number(res==='4K')]
+ const index=resolutions.indexOf(res)
+ if(!Object.hasOwn(RATIOS,r)||index<0)throw Error('不支持的画布比例或分辨率')
+ const [width,height]=RATIOS[r][index]
  return {width,height}
 }
 function mulberry32(seed){
@@ -73,8 +80,8 @@ function computeJustifiedRows(photos,{width,height,rowCount}){
  })
 }
 function surface(width,height){return Object.assign(document.createElement('canvas'),{width,height})}
-function gradient(ctx,colors){
- const g=ctx.createLinearGradient(0,0,ctx.canvas.width,ctx.canvas.height*.6)
+function gradient(ctx,colors,size=ctx.canvas){
+ const g=ctx.createLinearGradient(0,0,size.width,size.height*.6)
  colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));return g
 }
 function mountain(ctx,rng,depth){
@@ -114,13 +121,20 @@ function grain(){
  for(let i=0;i<data.data.length;i+=4){const v=rng()*255;data.data.set([v,v,v,255],i)}
  ctx.putImageData(data,0,0);return noise
 }
-function lettering(ctx,path,s){
- const {width,height}=ctx.canvas,layer=surface(width,height),p=layer.getContext('2d')
- p.fillStyle=gradient(p,[s.start,s.end]);p.fill(path)
- p.globalCompositeOperation='soft-light';p.globalAlpha=s.grain/80;p.clip(path);p.fillStyle=p.createPattern(grain(),'repeat');p.fillRect(0,0,width,height)
+function lettering(ctx,{path,x,y,w,h},s){
+ // Opaque grid lettering needs no second full-size bitmap.
+ const direct=s.mode==='grid-mask'&&s.textOpacity===100
+ const layer=direct?ctx.canvas:surface(w,h),p=layer.getContext('2d')
+ if(!p)throw Error('文字图层内存不足')
+ p.save()
+ if(!direct)p.translate(-x,-y)
+ p.clip(path);p.fillStyle=gradient(p,[s.start,s.end],ctx.canvas);p.fillRect(x,y,w,h)
+ p.globalCompositeOperation='soft-light';p.globalAlpha=s.grain/80
+ p.fillStyle=p.createPattern(grain(),'repeat');p.fillRect(x,y,w,h);p.restore()
+ if(direct)return
  ctx.save();ctx.globalAlpha=s.textOpacity/100
- if(s.mode==='masonry-overlay'){ctx.shadowColor='#0008';ctx.shadowBlur=width*.015}
- ctx.drawImage(layer,0,0);ctx.restore();layer.width=0
+ if(s.mode==='masonry-overlay'){ctx.shadowColor='#0008';ctx.shadowBlur=ctx.canvas.width*.015}
+ ctx.drawImage(layer,x,y);ctx.restore();layer.width=0;layer.height=0
 }
 const baseCache=new WeakMap()
 function paintPhotos(base,photos,{s,grid,overlay}){
@@ -168,9 +182,10 @@ function renderCollage(canvas,photos,s){
  mask.forEach((row,r)=>row.forEach((ink,c)=>{
   if(ink)path.rect(X(c),Y(r),X(c+1)-X(c),Y(r+1)-Y(r))
  }))
- lettering(canvas.getContext('2d'),path,s)
+ const x=X(left),y=Y(top)
+ lettering(canvas.getContext('2d'),{path,x,y,w:X(left+tw)-x,h:Y(top+th)-y},s)
  return {slots,unique:Math.min(photos.length,slots)}
 }
-const api={GLYPHS,RATIOS,PRESETS,getExportDimensions,mulberry32,splitTextLines,buildGridMask,assignTileIndices,computeJustifiedRows,createDemoPhotos,renderCollage}
+const api={resolutions,GLYPHS,RATIOS,PRESETS,getExportDimensions,mulberry32,splitTextLines,buildGridMask,assignTileIndices,computeJustifiedRows,createDemoPhotos,renderCollage}
 if(typeof module==='object')module.exports=api
 else window.WallEngine=api
